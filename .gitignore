@@ -1,0 +1,16 @@
+# The room scan is private. It never goes on GitHub.
+Assets/Room/
+Assets/Room.meta
+*.obj
+*.ply
+*.mov
+*.mp4
+Library/
+Temp/
+Logs/
+Build/
+UserSettings/
+obj/
+build.log
+mono_crash*
+.DS_Store
