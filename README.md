@@ -1,7 +1,7 @@
 # Headset
 Walk around a scanned room with an iPhone. The phone draws everything itself, so nothing is streamed and Wi-Fi can't cause lag.
 
-**Status: first test, not proven on a phone yet.**
+**Status: runs on an iPhone 14. Looking around and walking work. The first version was locked to 30 pictures a second, being fixed.**
 
 ## Build it
 1. In Unity Hub, add **iOS Build Support** to Unity 6000.0.85f2. Xcode needs its iOS part installed too.
@@ -19,7 +19,7 @@ Hold the phone sideways with the front camera on the **left**.
 |---|---|
 | `Assets/Plugins/iOS/PhoneSensors.mm` | Reads the motion sensor (100 a second) and ARKit's position (60 a second) |
 | `Assets/Scripts/HeadMath.cs` | Turns Apple's directions into Unity's |
-| `Assets/Scripts/HeadPose.cs` | Mixes both: fast turning from the motion sensor, walking from the camera. It aims 35 ms ahead, because that's about how long a picture takes to show |
+| `Assets/Scripts/HeadPose.cs` | Mixes both: fast turning from the motion sensor, walking from the camera. It aims 40 ms ahead, because that's about how long a picture takes to show |
 | `Assets/Scripts/HeadsetRoom.cs` | Moves the cameras and shows the test numbers |
 | `Assets/Editor/BuildForPhone.cs` | Does all the Unity setup by itself |
 

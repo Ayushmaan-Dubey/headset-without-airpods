@@ -121,6 +121,7 @@ extern "C" void HeadsetRead(double *o)
     if (gate == nil) return;
     double now = [NSProcessInfo processInfo].systemUptime;
     o[24] = (double)[NSProcessInfo processInfo].thermalState;
+    o[29] = [NSProcessInfo processInfo].lowPowerModeEnabled ? 1 : 0; // CHANGED: new. Low Power Mode slows apps down
     [gate lock];
     if (turnCount > 0)
     {

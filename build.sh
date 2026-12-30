@@ -16,9 +16,11 @@ if ps ax | grep "[p]rojectPath" | grep -q "code/headset"; then stop "This projec
 # If Xcode knows exactly one Apple ID team, use it, so there's less to click later.
 TEAMS=$( { defaults read com.apple.dt.Xcode IDEProvisioningTeams; defaults read com.apple.dt.Xcode IDEProvisioningTeamByIdentifier; } 2>/dev/null \
   | grep -o 'teamID = "\{0,1\}[A-Z0-9]\{10\}' | grep -o '[A-Z0-9]\{10\}$' | sort -u)
+# Or keep the team you picked in Xcode last time.
+[ "$(echo "$TEAMS" | grep -c .)" = 1 ] || TEAMS=$(grep -o 'DEVELOPMENT_TEAM = [A-Z0-9]\{10\}' Build/iPhone/Unity-iPhone.xcodeproj/project.pbxproj 2>/dev/null | grep -o '[A-Z0-9]\{10\}$' | sort -u)
 [ "$(echo "$TEAMS" | grep -c .)" = 1 ] && export HEADSET_TEAM="$TEAMS"
 
-echo "Building. The first time takes a while, maybe 10 to 20 minutes. Later ones are much faster."
+echo "Building. This takes a minute or two."
 rm -f build.log
 "$UNITY" -batchmode -quit -projectPath "$PWD" -buildTarget iOS -executeMethod BuildForPhone.Go -logFile "$PWD/build.log" &
 PID=$!

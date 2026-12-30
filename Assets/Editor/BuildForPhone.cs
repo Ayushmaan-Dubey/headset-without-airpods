@@ -133,6 +133,7 @@ public static class BuildForPhone
         PlayerSettings.SetScriptingBackend(NamedBuildTarget.iOS, ScriptingImplementation.IL2CPP);
         PlayerSettings.defaultInterfaceOrientation = UIOrientation.LandscapeLeft; // matches the maths in HeadMath.cs
         PlayerSettings.statusBarHidden = true;
+        PlayerSettings.enableFrameTimingStats = true; // CHANGED: new, for the work times on screen
         PlayerSettings.iOS.targetOSVersionString = "15.0";
         PlayerSettings.iOS.sdkVersion = iOSSdkVersion.DeviceSDK;
         PlayerSettings.iOS.targetDevice = iOSTargetDevice.iPhoneOnly;

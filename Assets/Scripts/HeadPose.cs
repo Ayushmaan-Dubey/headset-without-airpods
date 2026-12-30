@@ -5,7 +5,7 @@ using System;
 // - Walking comes from the camera. The camera also corrects the motion sensor's slow left-right drift.
 public class HeadPose
 {
-    public double Lead = 0.035;           // seconds between reading the sensors and seeing the picture
+    public double Lead = 0.04;            // seconds between reading the sensors and seeing the picture
     public double[] Turn = { 0, 0, 0, 1 };  // in the room, Unity directions
     public double[] Place = { 0, 0, 0 };    // metres from where you started
     public bool HasTurn, HasPlace;

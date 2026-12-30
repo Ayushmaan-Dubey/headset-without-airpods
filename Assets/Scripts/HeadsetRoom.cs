@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using System.Runtime.InteropServices;
 using UnityEngine;
 using UnityEngine.InputSystem;
+using UnityEngine.Rendering.Universal;
 
 // The scanned room, drawn by the phone itself. Turn to look around, and really walk to move.
 // Tap = switch between one picture and two eyes.  Two fingers = start over from where you are now.
@@ -38,11 +39,49 @@ public class HeadsetRoom : MonoBehaviour
     string line = "";
     int late, all;
 
+    // CHANGED: new. If it can't hold 60 a second, it tries lighter pictures by itself and remembers how each one did.
+    static readonly float[] Sharpness = { 1f, 0.8f, 0.65f };
+    static readonly int[] Smoothing = { 4, 2, 1 };
+    UniversalRenderPipelineAsset look;
+    int step;
+    float stepStart;
+    int stepPictures;
+    string tried = "";
+    readonly FrameTiming[] timing = new FrameTiming[1];
+    double cpuSum, gpuSum;
+    int timed;
+
+    void Try(int s)
+    {
+        step = s;
+        if (look != null) { look.renderScale = Sharpness[s]; look.msaaSampleCount = Smoothing[s]; }
+        stepStart = Time.unscaledTime + 1.5f; // the first moments after a change don't count
+        stepPictures = 0;
+    }
+
+    void CheckSpeed()
+    {
+        float t = Time.unscaledTime - stepStart;
+        if (t < 0f) return;
+        stepPictures++;
+        if (t < 3f) return;
+        float speed = stepPictures / t;
+        if (speed < 54f && step < Sharpness.Length - 1)
+        {
+            tried += Sharpness[step] * 100f + "% sharp = " + speed.ToString("0") + "   ";
+            Try(step + 1);
+        }
+        else { stepStart = Time.unscaledTime; stepPictures = 0; }
+    }
+
     void Start()
     {
         Application.targetFrameRate = 60;
         QualitySettings.vSyncCount = 0;
-        QualitySettings.maxQueuedFrames = 1; // don't let finished pictures wait in line
+        // CHANGED: was 1. That made the app wait for each picture to finish, which I think locked it to 30 a second.
+        QualitySettings.maxQueuedFrames = 2;
+        look = UniversalRenderPipeline.asset;
+        Try(0);
         Screen.sleepTimeout = SleepTimeout.NeverSleep;
         HeadsetStart();
         ShowEyes();
@@ -69,6 +108,15 @@ public class HeadsetRoom : MonoBehaviour
     {
         Touches();
         float dt = Time.unscaledDeltaTime;
+        CheckSpeed();
+        // CHANGED: new. How long the phone's processor and graphics chip really work on each picture.
+        FrameTimingManager.CaptureFrameTimings();
+        if (FrameTimingManager.GetLatestTimings(1, timing) > 0)
+        {
+            cpuSum += timing[0].cpuMainThreadFrameTime + timing[0].cpuRenderThreadFrameTime;
+            gpuSum += timing[0].gpuFrameTime;
+            timed++;
+        }
         if (all++ > 120) { times.Add(dt); if (dt > 0.025f) late++; } // skips the first 2 seconds of loading
         if (Time.unscaledTime >= nextNumbers) { nextNumbers = Time.unscaledTime + 1f; Numbers(); }
     }
@@ -111,6 +159,11 @@ public class HeadsetRoom : MonoBehaviour
         string[] heat = { "cool", "warm", "hot", "TOO HOT" };
         line = Mathf.RoundToInt(times.Count / sum) + " pictures a second   slowest " + (worst * 1000f).ToString("0") + " ms   late " + late +
                "   walking: " + tracking + "   phone: " + heat[Mathf.Clamp((int)numbers[24], 0, 3)];
+        line += "\nwork: processor " + (timed > 0 ? (cpuSum / timed).ToString("0.0") : "?") + " ms, graphics " +
+                (timed > 0 ? (gpuSum / timed).ToString("0.0") : "?") + " ms   sharpness " + (Sharpness[step] * 100f).ToString("0") + "%" +
+                (tried.Length > 0 ? "   tried: " + tried : "") + (numbers[29] > 0 ? "   LOW POWER MODE IS ON" : "");
+        cpuSum = gpuSum = 0;
+        timed = 0;
         times.Clear();
     }
 
@@ -121,6 +174,6 @@ public class HeadsetRoom : MonoBehaviour
         if (style == null) style = new GUIStyle(GUI.skin.label) { alignment = TextAnchor.LowerCenter };
         style.fontSize = Mathf.RoundToInt(Screen.height * 0.03f);
         string words = !pose.HasTurn ? "Waiting for the phone's sensors..." : line + "\nTap = one picture or two eyes     Two fingers = start over";
-        GUI.Label(new Rect(0f, Screen.height * 0.86f, Screen.width, Screen.height * 0.13f), words, style);
+        GUI.Label(new Rect(0f, Screen.height * 0.82f, Screen.width, Screen.height * 0.17f), words, style);
     }
 }
