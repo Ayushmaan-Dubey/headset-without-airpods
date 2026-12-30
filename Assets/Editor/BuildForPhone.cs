@@ -98,6 +98,8 @@ public static class BuildForPhone
             r.sharedMaterials = mats;
             r.shadowCastingMode = ShadowCastingMode.Off;
             r.receiveShadows = false;
+            // CHANGED: new. Makes the room solid, so the controller can't walk you through things.
+            r.gameObject.AddComponent<MeshCollider>().sharedMesh = r.GetComponent<MeshFilter>().sharedMesh;
         }
 
         var head = new GameObject("Head").AddComponent<HeadsetRoom>();

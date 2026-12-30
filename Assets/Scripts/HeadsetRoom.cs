@@ -4,13 +4,21 @@ using UnityEngine;
 using UnityEngine.InputSystem;
 using UnityEngine.Rendering.Universal;
 
-// The scanned room, drawn by the phone itself. Turn to look around, and really walk to move.
-// Tap = switch between one picture and two eyes.  Two fingers = start over from where you are now.
+// The scanned room, drawn by the phone itself. Turn to look around. The Xbox left stick walks where you're looking.
+// Tap = switch between one picture and two eyes.  Two fingers = back to the start.  Y = face forward again.
 public class HeadsetRoom : MonoBehaviour
 {
     public Camera window, leftEye, rightEye;
     public float eyeHeight = 1.6f;
     public float eyeGap = 0.063f;
+
+    // CHANGED: new. The same controller walking as on the Mac.
+    [Header("Walking")]
+    public float moveSpeed = 1.2f;       // metres per second
+    public float stickDeadzone = 0.15f;
+    public float bodyRadius = 0.2f;      // how close you can get to things
+    public bool walkWithSteps = false;   // true = real steps move you instead, using the back camera
+
     public float windowView = 60f, headsetView = 85f; // how much you see up and down, in degrees
     // The back camera sits in the corner of the phone. This is the way from there to the middle of the screen, in metres,
     // and from the screen back to your eyes when it's in a headset box. Measured roughly for an iPhone 14.
@@ -18,11 +26,13 @@ public class HeadsetRoom : MonoBehaviour
     public float screenToEyes = 0.05f;
 
 #if UNITY_IOS && !UNITY_EDITOR
-    [DllImport("__Internal")] static extern void HeadsetStart();
+    [DllImport("__Internal")] static extern void HeadsetStart(int useCamera);
+    [DllImport("__Internal")] static extern void HeadsetNewTimer(int way);
     [DllImport("__Internal")] static extern void HeadsetStop();
     [DllImport("__Internal")] static extern void HeadsetRead(double[] numbers);
 #else
-    static void HeadsetStart() { }
+    static void HeadsetStart(int useCamera) { }
+    static void HeadsetNewTimer(int way) { }
     static void HeadsetStop() { }
     static void HeadsetRead(double[] numbers) { }
 #endif
@@ -39,9 +49,13 @@ public class HeadsetRoom : MonoBehaviour
     string line = "";
     int late, all;
 
-    // CHANGED: new. If it can't hold 60 a second, it tries lighter pictures by itself and remembers how each one did.
-    static readonly float[] Sharpness = { 1f, 0.8f, 0.65f };
-    static readonly int[] Smoothing = { 4, 2, 1 };
+    // CHANGED: if it can't hold 60 a second, it tries these one by one, remembers how each did, and keeps the best.
+    static readonly string[] Names = { "normal", "new timer", "old-style timer", "lighter", "lightest" };
+    static readonly int[] Timer = { 0, 1, 2, 2, 2 };
+    static readonly float[] Sharpness = { 1f, 1f, 1f, 0.8f, 0.6f };
+    static readonly int[] Smoothing = { 4, 4, 4, 2, 1 };
+    readonly float[] speeds = new float[5];
+    bool settled;
     UniversalRenderPipelineAsset look;
     int step;
     float stepStart;
@@ -54,6 +68,8 @@ public class HeadsetRoom : MonoBehaviour
     void Try(int s)
     {
         step = s;
+        settled = false;
+        if (Timer[s] > 0) HeadsetNewTimer(Timer[s]);
         if (look != null) { look.renderScale = Sharpness[s]; look.msaaSampleCount = Smoothing[s]; }
         stepStart = Time.unscaledTime + 1.5f; // the first moments after a change don't count
         stepPictures = 0;
@@ -66,10 +82,17 @@ public class HeadsetRoom : MonoBehaviour
         stepPictures++;
         if (t < 3f) return;
         float speed = stepPictures / t;
-        if (speed < 54f && step < Sharpness.Length - 1)
+        if (speed < 54f && !settled)
         {
-            tried += Sharpness[step] * 100f + "% sharp = " + speed.ToString("0") + "   ";
-            Try(step + 1);
+            speeds[step] = speed;
+            tried += Names[step] + " " + speed.ToString("0") + "   ";
+            if (step < Names.Length - 1) { Try(step + 1); return; }
+            // Nothing reached 60. Keep the sharpest one that did about as well as the best.
+            float best = Mathf.Max(speeds);
+            int pick = 0;
+            while (speeds[pick] < best - 3f) pick++;
+            Try(pick);
+            settled = true;
         }
         else { stepStart = Time.unscaledTime; stepPictures = 0; }
     }
@@ -83,13 +106,14 @@ public class HeadsetRoom : MonoBehaviour
         look = UniversalRenderPipeline.asset;
         Try(0);
         Screen.sleepTimeout = SleepTimeout.NeverSleep;
-        HeadsetStart();
+        body = new Vector3(0f, eyeHeight, 0f);
+        HeadsetStart(walkWithSteps ? 1 : 0);
         ShowEyes();
     }
 
     void OnApplicationPause(bool paused)
     {
-        if (paused) HeadsetStop(); else HeadsetStart();
+        if (paused) HeadsetStop(); else { HeadsetStart(walkWithSteps ? 1 : 0); Try(0); tried = ""; }
     }
 
     void ShowEyes()
@@ -125,12 +149,60 @@ public class HeadsetRoom : MonoBehaviour
     void LateUpdate()
     {
         HeadsetRead(numbers);
-        pose.Update(numbers, Mathf.Min(Time.unscaledDeltaTime, 0.1f));
+        float dt = Mathf.Min(Time.unscaledDeltaTime, 0.1f);
+        pose.Update(numbers, dt);
         if (!pose.HasTurn) return;
         var turn = new Quaternion((float)pose.Turn[0], (float)pose.Turn[1], (float)pose.Turn[2], (float)pose.Turn[3]);
         var place = new Vector3((float)pose.Place[0], (float)pose.Place[1], (float)pose.Place[2]);
+        if (!walkWithSteps)
+        {
+            Walk((float)HeadMath.Facing(pose.Turn) * Mathf.Rad2Deg, dt);
+            // Your eyes sit a bit in front of your neck, so looking down moves them forward a little, like in real life.
+            transform.SetPositionAndRotation(body + turn * neckToEyes - Vector3.up * neckToEyes.y, turn);
+            return;
+        }
         Vector3 toEyes = cameraToScreen + (twoEyes ? Vector3.back * screenToEyes : Vector3.zero);
         transform.SetPositionAndRotation(new Vector3(0f, eyeHeight, 0f) + place + turn * toEyes, turn);
+    }
+
+    // ---------------- walking with the controller, the same as PlayerMove on the Mac ----------------
+
+    Vector3 body;
+    static readonly Vector3 neckToEyes = new Vector3(0f, 0.075f, 0.09f);
+
+    void Walk(float facing, float dt)
+    {
+        Gamepad pad = Gamepad.current;
+        if (pad == null) return;
+        if (pad.buttonNorth.wasPressedThisFrame) pose.StartOver();
+        Vector2 stick = pad.leftStick.ReadValue();
+        if (stick.magnitude < stickDeadzone) return;
+        stick = Vector2.ClampMagnitude(stick, 1f);
+        Vector3 move = Quaternion.Euler(0f, facing, 0f) * new Vector3(stick.x, 0f, stick.y) * moveSpeed * dt;
+        body += StopAtWalls(Vector3.ClampMagnitude(move, 0.1f)); // a slow picture can't jump you through a wall
+    }
+
+    // Stops at walls and furniture, or slides along them.
+    Vector3 StopAtWalls(Vector3 move)
+    {
+        if (Touching(body)) return move; // if you somehow start inside something, you can walk out
+        for (int angle = 0; angle <= 80; angle += 20)
+        {
+            float slow = Mathf.Cos(angle * Mathf.Deg2Rad);
+            for (int side = -1; side <= 1; side += 2)
+            {
+                Vector3 tryMove = Quaternion.Euler(0f, angle * side, 0f) * move * slow;
+                Vector3 spot = body + tryMove;
+                if (Physics.Raycast(spot, Vector3.down, eyeHeight + 0.5f) && !Touching(spot)) return tryMove;
+            }
+        }
+        return Vector3.zero;
+    }
+
+    bool Touching(Vector3 eye)
+    {
+        Vector3 feet = eye - Vector3.up * eyeHeight;
+        return Physics.CheckCapsule(feet + Vector3.up * (0.35f + bodyRadius), feet + Vector3.up * (eyeHeight - bodyRadius), bodyRadius);
     }
 
     void Touches()
@@ -142,7 +214,7 @@ public class HeadsetRoom : MonoBehaviour
         if (fingers > mostFingers) mostFingers = fingers;
         if (wasTouching && fingers == 0) // decide when the last finger lifts
         {
-            if (mostFingers >= 2) pose.StartOver();
+            if (mostFingers >= 2) { pose.StartOver(); body = new Vector3(0f, eyeHeight, 0f); }
             else { twoEyes = !twoEyes; ShowEyes(); }
             mostFingers = 0;
         }
@@ -158,10 +230,10 @@ public class HeadsetRoom : MonoBehaviour
         string tracking = numbers[12] >= 2 ? "good" : numbers[12] >= 1 ? "weak" + why[Mathf.Clamp((int)numbers[13], 0, 4)] : "OFF";
         string[] heat = { "cool", "warm", "hot", "TOO HOT" };
         line = Mathf.RoundToInt(times.Count / sum) + " pictures a second   slowest " + (worst * 1000f).ToString("0") + " ms   late " + late +
-               "   walking: " + tracking + "   phone: " + heat[Mathf.Clamp((int)numbers[24], 0, 3)];
+               (walkWithSteps ? "   steps: " + tracking : "   controller: " + (Gamepad.current != null ? "connected" : "NOT connected")) + "   phone: " + heat[Mathf.Clamp((int)numbers[24], 0, 3)];
         line += "\nwork: processor " + (timed > 0 ? (cpuSum / timed).ToString("0.0") : "?") + " ms, graphics " +
-                (timed > 0 ? (gpuSum / timed).ToString("0.0") : "?") + " ms   sharpness " + (Sharpness[step] * 100f).ToString("0") + "%" +
-                (tried.Length > 0 ? "   tried: " + tried : "") + (numbers[29] > 0 ? "   LOW POWER MODE IS ON" : "");
+                (timed > 0 ? (gpuSum / timed).ToString("0.0") : "?") + " ms   iOS allows " + numbers[30].ToString("0") + "   using: " + Names[step] +
+                (tried.Length > 0 ? "\ntried: " + tried : "") + (numbers[29] > 0 ? "   LOW POWER MODE IS ON" : "");
         cpuSum = gpuSum = 0;
         timed = 0;
         times.Clear();
@@ -173,7 +245,7 @@ public class HeadsetRoom : MonoBehaviour
     {
         if (style == null) style = new GUIStyle(GUI.skin.label) { alignment = TextAnchor.LowerCenter };
         style.fontSize = Mathf.RoundToInt(Screen.height * 0.03f);
-        string words = !pose.HasTurn ? "Waiting for the phone's sensors..." : line + "\nTap = one picture or two eyes     Two fingers = start over";
-        GUI.Label(new Rect(0f, Screen.height * 0.82f, Screen.width, Screen.height * 0.17f), words, style);
+        string words = !pose.HasTurn ? "Waiting for the phone's sensors..." : line + "\nLeft stick = walk     Y = face forward     Tap = one or two eyes     Two fingers = back to start";
+        GUI.Label(new Rect(0f, Screen.height * 0.78f, Screen.width, Screen.height * 0.21f), words, style);
     }
 }

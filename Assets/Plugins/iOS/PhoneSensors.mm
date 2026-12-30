@@ -2,10 +2,16 @@
 #import <CoreMotion/CoreMotion.h>
 #import <ARKit/ARKit.h>
 #import <simd/simd.h>
+#import <QuartzCore/QuartzCore.h>
+#import "UnityAppController.h"
+#import "UnityAppController+Rendering.h"
 
+// Also restarts the timer that tells Unity when to draw, because iOS sometimes leaves it stuck at 30 a second.
+//
 // Reads two things from the iPhone and hands them to Unity:
 // - The motion sensor, 100 times a second: which way the phone faces. Very fast.
 // - ARKit, 60 times a second: where the phone is in the real room. It uses the back camera.
+//   ARKit is switched OFF for now, because the Xbox controller does the walking. HeadsetStart(1) turns it on.
 // Camera pictures are never saved or sent. ARKit only uses them on the phone to work out where it is.
 
 struct Turn { double time; double q[4]; double spin[3]; double gravity[3]; };
@@ -37,6 +43,22 @@ static void TrackingState(ARCamera *camera)
     }
 }
 
+// Counts how often iOS offers this app a chance to draw, separately from Unity.
+@interface ScreenCounter : NSObject
+{ @public long count; double since; double rate; }
+- (void)tick:(CADisplayLink *)link;
+@end
+@implementation ScreenCounter
+- (void)tick:(CADisplayLink *)link
+{
+    count++;
+    if (since == 0) { since = link.timestamp; count = 0; }
+    else if (link.timestamp - since >= 1) { rate = count / (link.timestamp - since); count = 0; since = link.timestamp; }
+}
+@end
+static ScreenCounter *counter;
+static CADisplayLink *counterLink;
+
 @interface PhoneSensorsListener : NSObject <ARSessionDelegate>
 @end
 
@@ -59,8 +81,28 @@ static void TrackingState(ARCamera *camera)
 }
 @end
 
-extern "C" void HeadsetStart()
+// Makes a new drawing timer and asks for 60 a second. way 1 = Unity's own way, 2 = the older way of asking.
+extern "C" void HeadsetNewTimer(int way)
 {
+    // Not right now, because we're being called from inside the old timer.
+    dispatch_async(dispatch_get_main_queue(), ^{
+        UnityAppController *app = GetAppController();
+        if (app == nil || app.unityUsesMetalDisplayLink) return;
+        [app destroyDisplayLink];
+        [app createDisplayLink];
+        if (way == 2) app.unityDisplayLink.preferredFramesPerSecond = 60;
+    });
+}
+
+// useCamera = 1 also tracks real steps with ARKit.
+extern "C" void HeadsetStart(int useCamera)
+{
+    if (counter == nil)
+    {
+        counter = [[ScreenCounter alloc] init];
+        counterLink = [CADisplayLink displayLinkWithTarget:counter selector:@selector(tick:)];
+        [counterLink addToRunLoop:[NSRunLoop mainRunLoop] forMode:NSRunLoopCommonModes];
+    }
     if (gate == nil) gate = [[NSLock alloc] init];
 
     if (motion == nil)
@@ -89,7 +131,7 @@ extern "C" void HeadsetStart()
                 [gate unlock];
             }];
 
-    if (![ARWorldTrackingConfiguration isSupported]) return;
+    if (!useCamera || ![ARWorldTrackingConfiguration isSupported]) return;
     if (session == nil)
     {
         session = [[ARSession alloc] init];
@@ -121,6 +163,7 @@ extern "C" void HeadsetRead(double *o)
     if (gate == nil) return;
     double now = [NSProcessInfo processInfo].systemUptime;
     o[24] = (double)[NSProcessInfo processInfo].thermalState;
+    o[30] = counter != nil ? counter->rate : 0; // CHANGED: new
     o[29] = [NSProcessInfo processInfo].lowPowerModeEnabled ? 1 : 0; // CHANGED: new. Low Power Mode slows apps down
     [gate lock];
     if (turnCount > 0)
