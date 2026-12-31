@@ -3,6 +3,8 @@
 #import <ARKit/ARKit.h>
 #import <simd/simd.h>
 #import <QuartzCore/QuartzCore.h>
+#import <QuartzCore/CAMetalLayer.h>
+#import <UIKit/UIKit.h>
 #import "UnityAppController.h"
 #import "UnityAppController+Rendering.h"
 
@@ -92,6 +94,16 @@ extern "C" void HeadsetNewTimer(int way)
         [app destroyDisplayLink];
         [app createDisplayLink];
         if (way == 2) app.unityDisplayLink.preferredFramesPerSecond = 60;
+    });
+}
+
+// CHANGED: new. Lets the app draw on 3 pictures in turn instead of 2, so it never waits for the screen to let one go.
+extern "C" void HeadsetThreePictures()
+{
+    dispatch_async(dispatch_get_main_queue(), ^{
+        UIView *screen = (UIView *)GetAppController().unityView;
+        CALayer *layer = screen.layer;
+        if ([layer isKindOfClass:[CAMetalLayer class]]) ((CAMetalLayer *)layer).maximumDrawableCount = 3;
     });
 }
 

@@ -53,11 +53,17 @@ public class RoomGuests : MonoBehaviour
         view.startWidth = view.endWidth = 0.012f;
         view.enabled = false;
 
+        // CHANGED: new. The dark panel behind words now shows in front of everything, like the words do.
+        // Before, furniture closer than the words hid the panel, which made them hard to read.
+        Font font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+        panel = new Material(font.material) { mainTexture = Texture2D.whiteTexture, renderQueue = 2990 };
+        panel.SetColor("_Color", new Color(0f, 0f, 0f, 0.7f));
+
         board = new GameObject("Board").transform;
-        main = new Words(board, panel, 0.032f, 40);
-        chat = new Words(board, panel, 0.032f, 36);
+        main = new Words(board, panel, 0.045f, 34); // CHANGED: bigger, was 0.032
+        chat = new Words(board, panel, 0.045f, 30); // CHANGED: bigger, was 0.032
         big = new Words(board, null, 0.12f, 20);
-        main.at.localPosition = new Vector3(0f, -0.32f, 0f);
+        main.at.localPosition = new Vector3(0f, -0.36f, 0f);
         chat.at.localPosition = new Vector3(0f, 0.3f, 0f);
         big.at.localPosition = new Vector3(0f, 0.08f, 0f);
         for (int i = 0; i < guests.Length; i++)
@@ -220,6 +226,15 @@ public class RoomGuests : MonoBehaviour
         board.position = eyes + board.rotation * Vector3.forward * 1.3f;
 
         foreach (Dot d in dots.Values) d.used = false;
+        // CHANGED: only the marker you look at most directly shows its name, plus the one being asked about.
+        int nearest = -1;
+        float best = 12f; // degrees from the middle of your view
+        if (connected)
+            foreach (RoomMarker m in scene.markers)
+            {
+                float a = Vector3.Angle(ahead, new Vector3(m.x, m.y, m.z) - eyes);
+                if (a < best) { best = a; nearest = m.id; }
+            }
         if (connected)
             foreach (RoomMarker m in scene.markers)
             {
@@ -227,10 +242,8 @@ public class RoomGuests : MonoBehaviour
                 d.used = true;
                 d.ball.position = new Vector3(m.x, m.y, m.z);
                 d.paint.SetColor("_BaseColor", new Color32(m.r, m.g, m.b, 255));
-                // Names only show near the middle of your view, so the room doesn't fill up with words.
-                float off = Vector3.Angle(ahead, d.ball.position - eyes);
                 float far = Vector3.Distance(eyes, d.ball.position);
-                d.name.Show(m.asked || off < 22f ? m.name : "", Color.white);
+                d.name.Show(m.asked || m.id == nearest ? m.name : "", Color.white);
                 d.name.Face(d.ball.position + Vector3.up * (0.05f + 0.03f * far), eyes, Mathf.Clamp(far / 1.6f, 0.5f, 2f));
             }
         var gone = new List<int>();
@@ -273,7 +286,7 @@ public class RoomGuests : MonoBehaviour
         Destroy(ball.GetComponent<Collider>());
         ball.name = "Marker";
         ball.transform.localScale = Vector3.one * 0.05f;
-        var d = new Dot { ball = ball.transform, paint = new Material(plain), name = new Words(null, null, 0.036f, 28) };
+        var d = new Dot { ball = ball.transform, paint = new Material(plain), name = new Words(null, panel, 0.036f, 28) };
         ball.GetComponent<Renderer>().sharedMaterial = d.paint;
         return d;
     }

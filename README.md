@@ -3,7 +3,7 @@ The **phone's own motion sensor** tracks your head. For the version where AirPod
 
 Stand inside a scanned room with the AI agents, using an iPhone in a headset box and an Xbox controller.
 
-**Status:** looking and walking work on an iPhone 14. The agents are built but not tested on the phone yet. It runs at 30 pictures a second, and we're still finding out why it isn't 60.
+**Status:** works on an iPhone 14, agents included (full run on Dec 30). It ran at 30 pictures a second. A likely fix is in, but not tested yet.
 
 ## How the work is split
 | | Does |
@@ -63,6 +63,8 @@ Build again if you change the scan. If the Mac moves to another Wi-Fi, it's usua
 | "Looking for your Mac..." | Is Play pressed? Same Wi-Fi? iPhone Settings > Privacy & Security > Local Network > Headset Room must be on. School Wi-Fi often blocks this, so use the iPhone's hotspot. |
 | The agents stop when you leave the Unity window | Click the Game view once. |
 | The voice comes from the wrong side | AirPods must be on the Mac, with Apple's Spatial Audio off. |
+
+**Stuck at 30 pictures a second?** Check `maxQueuedFrames` in `HeadsetRoom.cs`. At 2, iOS gives the app only 2 pictures to draw on, so it has to wait for the screen. It should be 3.
 
 **Real steps are off.** ARKit can move you with real steps, but it needs the back camera, and we chose the controller. Set `walkWithSteps` to true in `HeadsetRoom.cs` to bring it back.
 

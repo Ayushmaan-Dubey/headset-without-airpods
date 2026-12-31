@@ -30,11 +30,13 @@ public class HeadsetRoom : MonoBehaviour
     [DllImport("__Internal")] static extern void HeadsetStart(int useCamera);
     [DllImport("__Internal")] static extern void HeadsetNewTimer(int way);
     [DllImport("__Internal")] static extern void HeadsetStop();
+    [DllImport("__Internal")] static extern void HeadsetThreePictures();
     [DllImport("__Internal")] static extern void HeadsetRead(double[] numbers);
 #else
     static void HeadsetStart(int useCamera) { }
     static void HeadsetNewTimer(int way) { }
     static void HeadsetStop() { }
+    static void HeadsetThreePictures() { }
     static void HeadsetRead(double[] numbers) { }
 #endif
 
@@ -102,9 +104,11 @@ public class HeadsetRoom : MonoBehaviour
     {
         Application.targetFrameRate = 60;
         QualitySettings.vSyncCount = 0;
-        // CHANGED: was 1. That made the app wait for each picture to finish, which I think locked it to 30 a second.
-        QualitySettings.maxQueuedFrames = 2;
+        // CHANGED: was 2. iOS then gave the app only 2 pictures to draw on. With one on screen and one waiting,
+        // drawing had to stop until the screen was done, which looks like the reason for 30 a second.
+        QualitySettings.maxQueuedFrames = 3;
         look = UniversalRenderPipeline.asset;
+        HeadsetThreePictures(); // CHANGED: new. Asks iOS directly too
         Try(0);
         Screen.sleepTimeout = SleepTimeout.NeverSleep;
         body = new Vector3(0f, eyeHeight, 0f);
@@ -114,7 +118,7 @@ public class HeadsetRoom : MonoBehaviour
 
     void OnApplicationPause(bool paused)
     {
-        if (paused) HeadsetStop(); else { HeadsetStart(walkWithSteps ? 1 : 0); Try(0); tried = ""; }
+        if (paused) HeadsetStop(); else { HeadsetStart(walkWithSteps ? 1 : 0); HeadsetThreePictures(); Try(0); tried = ""; }
     }
 
     void ShowEyes()
