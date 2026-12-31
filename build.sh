@@ -11,6 +11,24 @@ stop() { echo; echo "STOPPED: $1"; exit 1; }
   stop "iOS Build Support isn't installed yet. Unity Hub > Installs > gear next to $VERSION > Add modules > iOS Build Support."
 [ -d /Applications/Xcode.app ] || stop "Xcode isn't in Applications."
 [ -f Assets/Room/MyRoom.obj ] || stop "The room scan is missing from Assets/Room."
+# The agents' bodies come from the ai-agents project, so they're only stored once on GitHub.
+AGENTS="$HOME/code/ai-agents/Unity/Resources"
+for WHO in Advisor Scout Skeptic; do
+  if [ ! -f "Assets/Characters/$WHO/$WHO.fbx" ]; then
+    [ -f "$AGENTS/$WHO/$WHO.fbx" ] || stop "The agents' bodies are missing. Get the ai-agents project into ~/code first."
+    mkdir -p "Assets/Characters/$WHO"
+    cp "$AGENTS/$WHO/"*.fbx "$AGENTS/$WHO/"*.jpg "Assets/Characters/$WHO/"
+    cp "$AGENTS/$WHO/"*.png "Assets/Characters/$WHO/" 2>/dev/null
+  fi
+done
+
+# A secret code that the phone app and the Mac share, so nobody else on the Wi-Fi can join the room.
+CODE="$HOME/.config/clutter-scout/phone_code"
+if [ ! -s "$CODE" ]; then mkdir -p "$(dirname "$CODE")"; (umask 077; openssl rand -hex 16 > "$CODE"); fi
+# Tells the phone where this Mac is: its name first, then its addresses right now.
+mkdir -p Assets/Private
+{ cat "$CODE"; echo "$(scutil --get LocalHostName).local"; ifconfig | grep -oE 'inet (10|192\.168|172\.(1[6-9]|2[0-9]|3[01]))\.[0-9.]+' | cut -d' ' -f2; } > Assets/Private/mac.txt
+
 if ps ax | grep "[p]rojectPath" | grep -q "code/headset"; then stop "This project is already open in Unity. Close it, then run this again."; fi
 
 # If Xcode knows exactly one Apple ID team, use it, so there's less to click later.

@@ -5,6 +5,13 @@ Assets/Room.meta
 *.ply
 *.mov
 *.mp4
+# The secret code, and files build.sh makes by itself.
+Assets/Private/
+Assets/Private.meta
+Assets/Characters/
+Assets/Characters.meta
+Assets/Made/
+Assets/Made.meta
 Library/
 Temp/
 Logs/

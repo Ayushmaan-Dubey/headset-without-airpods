@@ -23,6 +23,8 @@ public static class AddFrameworks
         var info = new PlistDocument();
         info.ReadFromFile(infoPath);
         info.root.SetBoolean("ITSAppUsesNonExemptEncryption", false);
+        // CHANGED: new. iOS asks you once before an app may talk to your Mac.
+        info.root.SetString("NSLocalNetworkUsageDescription", "Used to reach your Mac, where the agents think.");
         info.WriteToFile(infoPath);
     }
 }

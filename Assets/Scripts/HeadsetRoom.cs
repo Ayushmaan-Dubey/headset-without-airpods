@@ -9,6 +9,7 @@ using UnityEngine.Rendering.Universal;
 public class HeadsetRoom : MonoBehaviour
 {
     public Camera window, leftEye, rightEye;
+    public RoomGuests guests; // CHANGED: new. The agents
     public float eyeHeight = 1.6f;
     public float eyeGap = 0.063f;
 
@@ -50,11 +51,11 @@ public class HeadsetRoom : MonoBehaviour
     int late, all;
 
     // CHANGED: if it can't hold 60 a second, it tries these one by one, remembers how each did, and keeps the best.
-    static readonly string[] Names = { "normal", "new timer", "old-style timer", "lighter", "lightest" };
-    static readonly int[] Timer = { 0, 1, 2, 2, 2 };
-    static readonly float[] Sharpness = { 1f, 1f, 1f, 0.8f, 0.6f };
-    static readonly int[] Smoothing = { 4, 4, 4, 2, 1 };
-    readonly float[] speeds = new float[5];
+    static readonly string[] Names = { "normal", "new timer", "lighter" };
+    static readonly int[] Timer = { 0, 1, 1 };
+    static readonly float[] Sharpness = { 1f, 1f, 0.7f };
+    static readonly int[] Smoothing = { 4, 4, 2 };
+    readonly float[] speeds = new float[3];
     bool settled;
     UniversalRenderPipelineAsset look;
     int step;
@@ -62,7 +63,7 @@ public class HeadsetRoom : MonoBehaviour
     int stepPictures;
     string tried = "";
     readonly FrameTiming[] timing = new FrameTiming[1];
-    double cpuSum, gpuSum;
+    double cpuSum, gpuSum, drawSum, waitSum;
     int timed;
 
     void Try(int s)
@@ -137,7 +138,10 @@ public class HeadsetRoom : MonoBehaviour
         FrameTimingManager.CaptureFrameTimings();
         if (FrameTimingManager.GetLatestTimings(1, timing) > 0)
         {
-            cpuSum += timing[0].cpuMainThreadFrameTime + timing[0].cpuRenderThreadFrameTime;
+            // CHANGED: split up, to find out what holds it at 30
+            cpuSum += timing[0].cpuMainThreadFrameTime;
+            drawSum += timing[0].cpuRenderThreadFrameTime;
+            waitSum += timing[0].cpuMainThreadPresentWaitTime;
             gpuSum += timing[0].gpuFrameTime;
             timed++;
         }
@@ -230,11 +234,12 @@ public class HeadsetRoom : MonoBehaviour
         string tracking = numbers[12] >= 2 ? "good" : numbers[12] >= 1 ? "weak" + why[Mathf.Clamp((int)numbers[13], 0, 4)] : "OFF";
         string[] heat = { "cool", "warm", "hot", "TOO HOT" };
         line = Mathf.RoundToInt(times.Count / sum) + " pictures a second   slowest " + (worst * 1000f).ToString("0") + " ms   late " + late +
-               (walkWithSteps ? "   steps: " + tracking : "   controller: " + (Gamepad.current != null ? "connected" : "NOT connected")) + "   phone: " + heat[Mathf.Clamp((int)numbers[24], 0, 3)];
-        line += "\nwork: processor " + (timed > 0 ? (cpuSum / timed).ToString("0.0") : "?") + " ms, graphics " +
-                (timed > 0 ? (gpuSum / timed).ToString("0.0") : "?") + " ms   iOS allows " + numbers[30].ToString("0") + "   using: " + Names[step] +
+               (walkWithSteps ? "   steps: " + tracking : "   controller: " + (Gamepad.current != null ? "connected" : "NOT connected") + "   " + (guests != null ? guests.State : "")) + "   phone: " + heat[Mathf.Clamp((int)numbers[24], 0, 3)];
+        line += "\nwork: main " + (timed > 0 ? (cpuSum / timed).ToString("0.0") : "?") + "  draw " + (timed > 0 ? (drawSum / timed).ToString("0.0") : "?") +
+                "  wait " + (timed > 0 ? (waitSum / timed).ToString("0.0") : "?") + "  graphics " +
+                (timed > 0 ? (gpuSum / timed).ToString("0.0") : "?") + " ms   iOS allows " + numbers[30].ToString("0") + "/" + numbers[31].ToString("0") + "   using: " + Names[step] +
                 (tried.Length > 0 ? "\ntried: " + tried : "") + (numbers[29] > 0 ? "   LOW POWER MODE IS ON" : "");
-        cpuSum = gpuSum = 0;
+        cpuSum = gpuSum = drawSum = waitSum = 0;
         timed = 0;
         times.Clear();
     }
@@ -243,9 +248,10 @@ public class HeadsetRoom : MonoBehaviour
 
     void OnGUI()
     {
+        if (twoEyes) return; // CHANGED: the test numbers only show in the one-picture view
         if (style == null) style = new GUIStyle(GUI.skin.label) { alignment = TextAnchor.LowerCenter };
         style.fontSize = Mathf.RoundToInt(Screen.height * 0.03f);
-        string words = !pose.HasTurn ? "Waiting for the phone's sensors..." : line + "\nLeft stick = walk     Y = face forward     Tap = one or two eyes     Two fingers = back to start";
-        GUI.Label(new Rect(0f, Screen.height * 0.78f, Screen.width, Screen.height * 0.21f), words, style);
+        string words = !pose.HasTurn ? "Waiting for the phone's sensors..." : line + "\nX = send the team     Hold RB = talk     Left stick = walk     Y = face forward\nTap = one or two eyes     Two fingers = back to start";
+        GUI.Label(new Rect(0f, Screen.height * 0.74f, Screen.width, Screen.height * 0.25f), words, style);
     }
 }

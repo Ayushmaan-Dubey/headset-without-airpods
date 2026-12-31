@@ -1,33 +1,70 @@
 # Headset (without AirPods)
-The **phone's own motion sensor** tracks your head. For the version where AirPods track your head, see [AyushHeadTracker-](https://github.com/Ayushmaan-Dubey/AyushHeadTracker-).
+The **phone's own motion sensor** tracks your head. For the version where AirPods track your head, see [head-tracking-with-airpods](https://github.com/Ayushmaan-Dubey/head-tracking-with-airpods).
 
-Walk around a scanned room with an iPhone. The phone draws everything itself, so nothing is streamed and Wi-Fi can't cause lag.
+Stand inside a scanned room with the AI agents, using an iPhone in a headset box and an Xbox controller.
 
-**Status: runs on an iPhone 14. Looking around and walking work. The first version was locked to 30 pictures a second, being fixed.**
+**Status:** looking and walking work on an iPhone 14. The agents are built but not tested on the phone yet. It runs at 30 pictures a second, and we're still finding out why it isn't 60.
+
+## How the work is split
+| | Does |
+|---|---|
+| **iPhone** | Tracks your head, reads the controller, draws the room and the agents |
+| **Mac** | Runs the agents ([ai-agents](https://github.com/Ayushmaan-Dubey/ai-agents)), keeps the Claude key, plays the voices, hears you |
+
+They only send small updates to each other, never video. The phone shows the agents about 0.12 seconds late on purpose, so short Wi-Fi pauses are hidden. Your own head never waits for Wi-Fi.
+
+## You need first
+- [room-scan](https://github.com/Ayushmaan-Dubey/room-scan) and [ai-agents](https://github.com/Ayushmaan-Dubey/ai-agents) working on the Mac. Keep ai-agents in `~/code/ai-agents`, because the build copies the agents' bodies from there.
+- The same scan in both projects. Here it goes in `Assets/Room` as `MyRoom.obj` and `MyRoomTexture.jpg`. It's private, so git ignores that folder.
+- **iOS Build Support** for Unity 6000.0.85f2 (in Unity Hub), and Xcode with its iOS part.
 
 ## Build it
-1. In Unity Hub, add **iOS Build Support** to Unity 6000.0.85f2. Xcode needs its iOS part installed too.
-2. Put the scan in `Assets/Room` as `MyRoom.obj` and `MyRoomTexture.jpg`. It's private, so git ignores that folder.
-3. Run `bash build.sh`. It sets up the scene and the app, makes the Xcode project and opens it.
-4. In Xcode, pick your Apple ID team, pick your iPhone, and press play.
+1. Run `bash build.sh`. It sets everything up, makes the Xcode project and opens it.
+2. In Xcode, pick your Apple ID team, pick your iPhone, and press play.
+
+Build again if you change the scan. If the Mac moves to another Wi-Fi, it's usually still found by its name. If not, build again.
 
 ## Use it
-Pair the Xbox controller to the **iPhone** in Settings > Bluetooth. Hold the phone sideways with the front camera on the **left**.
-- **Left stick:** walk where you're looking
-- **Y:** face forward again
-- **Tap:** one picture, or two eyes for a headset box
-- **Two fingers:** back to the start
+1. Pair the Xbox controller to the **iPhone**. Connect the AirPods to the **Mac**. Both devices on the same Wi-Fi.
+2. On the Mac, press Play in the ai-agents project.
+3. Open **Headset Room** on the phone. The first time, allow it to find devices on your network.
+4. Hold the phone sideways with the front camera on the **left**.
+
+| Do this | What happens |
+|---|---|
+| X | Sends the agents |
+| Nod or A | Yes, it's clutter |
+| Shake your head or B | No, remove it |
+| Hold RB | Talk to the Advisor (the Mac's mic hears you, so stay near it) |
+| Left stick | Walk where you're looking |
+| Y | Face forward again |
+| Tap | One picture with test numbers, or two eyes for a headset box |
+| Two fingers | Back to the start |
 
 ## How it works
 | File | What it does |
 |---|---|
-| `Assets/Plugins/iOS/PhoneSensors.mm` | Reads the motion sensor (100 a second) and ARKit's position (60 a second) |
+| `Assets/Plugins/iOS/PhoneSensors.mm` | Reads the motion sensor 100 times a second |
 | `Assets/Scripts/HeadMath.cs` | Turns Apple's directions into Unity's |
-| `Assets/Scripts/HeadPose.cs` | Mixes both: fast turning from the motion sensor, walking from the camera. It aims 40 ms ahead, because that's about how long a picture takes to show |
-| `Assets/Scripts/HeadsetRoom.cs` | Moves the cameras and shows the test numbers |
+| `Assets/Scripts/HeadPose.cs` | Aims your view 40 ms ahead, because that's about how long a picture takes to show |
+| `Assets/Scripts/HeadsetRoom.cs` | Moves you and the cameras, and shows the test numbers |
+| `Assets/Scripts/RoomGuests.cs` | Draws the agents, markers and words |
+| `Assets/Scripts/RoomWire.cs` | How the phone and the Mac talk. The same file is in ai-agents, so change both |
 | `Assets/Editor/BuildForPhone.cs` | Does all the Unity setup by itself |
 
-**Real steps are off for now.** ARKit can move you with real steps. It works, but it needs the back camera, and we chose the controller. Set `walkWithSteps` to true in `HeadsetRoom.cs` to bring it back. Camera pictures are never saved or sent.
+## Privacy
+- `build.sh` makes a secret code that both sides must know, so nobody else on the Wi-Fi can join. It's in `~/.config/clutter-scout/phone_code` and in the app, never on GitHub.
+- What they send isn't scrambled, so use your own Wi-Fi or a phone hotspot, not a public one.
+- The Claude key is never in the app.
+
+## If it doesn't work
+| Problem | Fix |
+|---|---|
+| "Looking for your Mac..." | Is Play pressed? Same Wi-Fi? iPhone Settings > Privacy & Security > Local Network > Headset Room must be on. School Wi-Fi often blocks this, so use the iPhone's hotspot. |
+| The agents stop when you leave the Unity window | Click the Game view once. |
+| The voice comes from the wrong side | AirPods must be on the Mac, with Apple's Spatial Audio off. |
+
+**Real steps are off.** ARKit can move you with real steps, but it needs the back camera, and we chose the controller. Set `walkWithSteps` to true in `HeadsetRoom.cs` to bring it back.
 
 ## What came before
-The Mac used to draw the room and stream it to Safari. Pictures usually took about 30 ms, but the slow ones took over 100 ms, and that made it feel laggy. The phone itself was fast enough, so the drawing moved here.
+The Mac used to draw the room and stream it to Safari. Pictures usually took about 30 ms, but the slow ones took over 100 ms, and that felt laggy. The phone itself was fast enough, so the drawing moved here.

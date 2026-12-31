@@ -58,6 +58,7 @@ static void TrackingState(ARCamera *camera)
 @end
 static ScreenCounter *counter;
 static CADisplayLink *counterLink;
+static ScreenCounter *quietCounter;      // the same, but on its own thread, so a busy app can't slow it down
 
 @interface PhoneSensorsListener : NSObject <ARSessionDelegate>
 @end
@@ -102,6 +103,12 @@ extern "C" void HeadsetStart(int useCamera)
         counter = [[ScreenCounter alloc] init];
         counterLink = [CADisplayLink displayLinkWithTarget:counter selector:@selector(tick:)];
         [counterLink addToRunLoop:[NSRunLoop mainRunLoop] forMode:NSRunLoopCommonModes];
+        quietCounter = [[ScreenCounter alloc] init];
+        [NSThread detachNewThreadWithBlock:^{
+            CADisplayLink *link = [CADisplayLink displayLinkWithTarget:quietCounter selector:@selector(tick:)];
+            [link addToRunLoop:[NSRunLoop currentRunLoop] forMode:NSDefaultRunLoopMode];
+            [[NSRunLoop currentRunLoop] run];
+        }];
     }
     if (gate == nil) gate = [[NSLock alloc] init];
 
@@ -163,6 +170,7 @@ extern "C" void HeadsetRead(double *o)
     if (gate == nil) return;
     double now = [NSProcessInfo processInfo].systemUptime;
     o[24] = (double)[NSProcessInfo processInfo].thermalState;
+    o[31] = quietCounter != nil ? quietCounter->rate : 0; // CHANGED: new
     o[30] = counter != nil ? counter->rate : 0; // CHANGED: new
     o[29] = [NSProcessInfo processInfo].lowPowerModeEnabled ? 1 : 0; // CHANGED: new. Low Power Mode slows apps down
     [gate lock];
