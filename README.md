@@ -1,4 +1,6 @@
-# Headset
+# Headset (without AirPods)
+The **phone's own motion sensor** tracks your head. For the version where AirPods track your head, see [AyushHeadTracker-](https://github.com/Ayushmaan-Dubey/AyushHeadTracker-).
+
 Walk around a scanned room with an iPhone. The phone draws everything itself, so nothing is streamed and Wi-Fi can't cause lag.
 
 **Status: runs on an iPhone 14. Looking around and walking work. The first version was locked to 30 pictures a second, being fixed.**
